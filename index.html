@@ -1092,6 +1092,7 @@
             <input type="range" id="thcMSize" min="50" max="100" value="72">
             <p class="muted" style="margin:2px 0 0">大きすぎると、iOS（26より前）とAndroidで下のメニュー名に重なります。70%前後がおすすめです。</p>
           </div>
+          <label class="chk"><input type="checkbox" id="thcSeam" checked>メニュー背景の左右のつなぎ目をなめらかにする（LINEは横にくり返して表示します）</label>
           <label class="chk"><input type="checkbox" id="thcIos26" checked>iOS 26以降用の小さいメニューボタン（80×56px）も作る</label>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn" data-act="checkTheme">🔍 書き出し前のチェック</button>
@@ -3265,8 +3266,10 @@
       await add(`a_${n}.png`, thPass(116, img, false, o)); await add(`a_${n + 1}.png`, thPass(116, img, true, o));
     }
     const hero = thChar(o.hero), sub = thChar(o.sub);
-    await add('i_20.png', thProfile(240, [hero], o)); await add('i_21.png', thProfile(240, [hero, sub].filter(Boolean), o));
-    await add('a_20.png', thProfile(247, [hero], o)); await add('a_21.png', thProfile(247, [hero, sub].filter(Boolean), o));
+    // グループ用(i_21)は個人用(i_20)と違う絵にする（同じだと「プロフィール画像の複製」でリジェクト）
+    const grp = [hero, sub || hero].filter(Boolean);
+    await add('i_20.png', thProfile(240, [hero], o)); await add('i_21.png', thProfile(240, grp, o));
+    await add('a_20.png', thProfile(247, [hero], o)); await add('a_21.png', thProfile(247, grp, o));
     await add('i_22.png', thTalkBg(1482, 1334, o)); await add('a_22.png', thTalkBg(1300, 1300, o));
     return files;
   }
@@ -3312,7 +3315,7 @@
   $('thMenus').addEventListener('change', drawThemePreview); $('thMenusOn').addEventListener('change', drawThemePreview); $('thPass').addEventListener('change', drawThemePreview);
   // ---------- 着せかえ：自分の画像で作る（デザイン系） ----------
   const THC_ARR = { mOff: 9, mOn: 9, pOff: 4, pOn: 4 };
-  const THC_SINGLE = { main: 'メイン画像', prof: 'プロフィール', prof2: 'グループ用（空なら同じ）', menuBg: 'メニュー背景（横長）', talk: 'トーク背景' };
+  const THC_SINGLE = { main: 'メイン画像', prof: 'プロフィール', prof2: 'グループ用（空なら自動で3つ並べた絵）', menuBg: 'メニュー背景（横長）', talk: 'トーク背景' };
   const THC_MAX = { main: 1400, prof: 1000, prof2: 1000, menuBg: 3000, talk: 2400, mOff: 520, mOn: 520, pOff: 520, pOn: 520 };
   const thc = { main: null, prof: null, prof2: null, menuBg: null, talk: null, mOff: Array(9).fill(null), mOn: Array(9).fill(null), pOff: Array(4).fill(null), pOn: Array(4).fill(null) };
   let thcSheet = null, thcPendingSlot = null;
@@ -3391,7 +3394,7 @@
   }
   function thcOpts() {
     const v = id => $(id).value;
-    return { bg: v('thcBg'), glow: v('thcGlow'), cut: v('thcCut'), pcut: v('thcPCut'), tol: Number(v('thcTol')), auto: v('thcAuto'), dim: Number(v('thcDim')), glowAmt: Number(v('thcGlowAmt')), mbPos: Number(v('thcMbPos')) / 100, ios26: $('thcIos26').checked };
+    return { bg: v('thcBg'), glow: v('thcGlow'), cut: v('thcCut'), pcut: v('thcPCut'), tol: Number(v('thcTol')), auto: v('thcAuto'), dim: Number(v('thcDim')), glowAmt: Number(v('thcGlowAmt')), mbPos: Number(v('thcMbPos')) / 100, seam: $('thcSeam').checked, ios26: $('thcIos26').checked };
   }
   const thcProcCache = new Map();
   function thcPrep(e, o) {
@@ -3433,6 +3436,30 @@
   function isOpaque(cv) { const p = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let i = 3; i < p.length; i += 16) if (p[i] < 250) return false; return true; }
   function thcFull(w, h, e, o, ay = .5) { const c = mk(w, h), x = c.getContext('2d'); x.fillStyle = o.bg; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; coverDraw(x, thcCv(e), 0, 0, w, h, ay); return c; }
   // 128×150は下にメニュー名が出るので、絵は上の方に小さめに置く（大きさは「メニューアイコンの大きさ」）
+  // グループ用プロフィール：個人用の絵を丸く3つ並べる
+  function thcGroup(sz, e, o) {
+    const base = thcFull(sz, sz, e, o), c = mk(sz, sz), x = c.getContext('2d');
+    const m = sz * .06; x.fillStyle = o.bg; x.fillRect(0, 0, sz, sz); // ぼかしで四すみが透けないよう、少し大きく描く
+    x.filter = 'blur(' + Math.round(sz / 40) + 'px) brightness(0.35)'; x.drawImage(base, -m, -m, sz + m * 2, sz + m * 2); x.filter = 'none';
+    const r = sz * .2, pts = [[.5, .3], [.29, .64], [.71, .64]];
+    for (const [px, py] of pts) {
+      const cx = sz * px, cy = sz * py;
+      x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.clip();
+      x.drawImage(base, cx - r, cy - r, r * 2, r * 2); x.restore();
+      x.lineWidth = Math.max(2, sz / 90); x.strokeStyle = o.glow; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke();
+    }
+    return c;
+  }
+  // メニュー背景の左右のつなぎ目をなめらかにする（右はしを左はしの鏡写しへ少しずつ近づける）
+  function thSeamless(src) {
+    const w = src.width, h = src.height, c = mk(w, h), x = c.getContext('2d'); x.drawImage(src, 0, 0);
+    const d = x.getImageData(0, 0, w, h), p = d.data, b = Math.round(w * .08);
+    for (let yy = 0; yy < h; yy++) for (let i = 0; i < b; i++) {
+      const a = i / (b - 1), t = (yy * w + (w - b + i)) * 4, m = (yy * w + (b - 1 - i)) * 4;
+      for (let ch = 0; ch < 4; ch++) p[t + ch] = p[t + ch] * (1 - a) + p[m + ch] * a;
+    }
+    x.putImageData(d, 0, 0); return c;
+  }
   function thcMenuBtn(w, h, img, small) {
     const c = mk(w, h), x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
     if (small) { fitDraw(x, img, 4, 4, w - 8, h - 8); return c; }
@@ -3458,15 +3485,16 @@
       await add(`i_${nn(off)}.png`, thcMenuBtn(128, 150, pr.off)); await add(`i_${nn(off + 1)}.png`, thcMenuBtn(128, 150, pr.on));
       if (o.ios26) { await add(`i_${nn(off)}_g.png`, thcMenuBtn(80, 56, pr.off, true)); await add(`i_${nn(off + 1)}_g.png`, thcMenuBtn(80, 56, pr.on, true)); }
     }
-    await add('i_11.png', thcFull(1472, 150, thc.menuBg, o, o.mbPos));
+    { const mb = thcFull(1472, 150, thc.menuBg, o, o.mbPos); await add('i_11.png', o.seam ? thSeamless(mb) : mb); }
     for (let k = 0; k < 4; k++) {
       const pr = ic.pass[k], n = 12 + k * 2;
       await add(`i_${n}.png`, thcPass(120, pr.off)); await add(`i_${n + 1}.png`, thcPass(120, pr.on));
       await add(`a_${n}.png`, thcPass(116, pr.off)); await add(`a_${n + 1}.png`, thcPass(116, pr.on));
     }
-    const p2 = thc.prof2 || thc.prof;
-    await add('i_20.png', thcFull(240, 240, thc.prof, o)); await add('i_21.png', thcFull(240, 240, p2, o));
-    await add('a_20.png', thcFull(247, 247, thc.prof, o)); await add('a_21.png', thcFull(247, 247, p2, o));
+    // グループ用(i_21)が空なら、個人用から「3つ並べた」別デザインを自動で作る（同じ画像だとリジェクト）
+    const grp = sz => thc.prof2 ? thcFull(sz, sz, thc.prof2, o) : thcGroup(sz, thc.prof, o);
+    await add('i_20.png', thcFull(240, 240, thc.prof, o)); await add('i_21.png', grp(240));
+    await add('a_20.png', thcFull(247, 247, thc.prof, o)); await add('a_21.png', grp(247));
     await add('i_22.png', thcFull(1482, 1334, thc.talk, o)); await add('a_22.png', thcFull(1300, 1300, thc.talk, o));
     return files;
   }
@@ -3547,7 +3575,7 @@
     if (!miss.length && !over.length) iss.push({ lv: 'ok', m: `枚数：${files.length}枚そろっています（ファイル名もOK）` });
     if (miss.length) iss.push({ lv: 'ng', m: `足りないファイル：${miss.join('・')}` });
     if (over.length) iss.push({ lv: 'ng', m: `余計なファイル（「画像の数が一致しません」の原因）：${over.join('・')}` });
-    const bad = { size: [], big: [], bigW: [], opq: [], opqW: [], blank: [] };
+    const bad = { size: [], big: [], bigW: [], opq: [], opqW: [], blank: [] }, px = {}; let seam = null;
     for (const f of files) {
       const bm = await createImageBitmap(f.blob), c = mk(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0);
       const e = exp[f.name]; if (e && (bm.width !== e[0] || bm.height !== e[1])) bad.size.push(`${f.name}（${bm.width}×${bm.height}）`);
@@ -3559,7 +3587,16 @@
       if (/thumbnail/.test(f.name) || f.name === 'i_11.png') { if (clear) bad.opq.push(f.name); }
       else if (/_2[012]\.png$/.test(f.name) && clear) bad.opqW.push(f.name);
       if (!any) bad.blank.push(f.name);
+      if (/^[ia]_2[01]\.png$/.test(f.name)) px[f.name] = p;
+      if (f.name === 'i_11.png') { // 左はしと右はしの色の差（横にくり返したときのつなぎ目）
+        let sum = 0; const w = c.width; for (let yy = 0; yy < c.height; yy++) for (let ch = 0; ch < 3; ch++) sum += Math.abs(p[(yy * w) * 4 + ch] - p[(yy * w + w - 1) * 4 + ch]);
+        seam = sum / (c.height * 3);
+      }
     }
+    const same = (a, b) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (a.length / 4) < 6; };
+    const dup = [['i_20.png', 'i_21.png'], ['a_20.png', 'a_21.png']].filter(([a, b]) => same(px[a], px[b]));
+    iss.push(dup.length ? { lv: 'ng', m: `プロフィールの個人用とグループ用が同じ画像です（${dup.map(d => d.join('と')).join('、')}）。「プロフィール画像の複製」でリジェクトされます` } : { lv: 'ok', m: 'プロフィール：個人用とグループ用は別の絵です' });
+    if (seam !== null) iss.push(seam > 14 ? { lv: 'ng', m: `メニュー背景（i_11）の左右のはしの絵がつながっていません（差${seam.toFixed(0)}）。LINEは横にくり返すので「つなぎ目をなめらかにする」をオンにしてください` } : { lv: 'ok', m: 'メニュー背景：左右のはしがつながっています' });
     iss.push(bad.size.length ? { lv: 'ng', m: `サイズ違い：${bad.size.join('・')}` } : { lv: 'ok', m: 'サイズ：全部ちょうどです' });
     iss.push(bad.big.length ? { lv: 'ng', m: `トーク背景が1MBを超えています：${bad.big.join('・')}。細かい模様やノイズを減らしてください` } : { lv: 'ok', m: '容量：トーク背景は1MB以下です' });
     if (bad.bigW.length) iss.push({ lv: 'warn', m: `1MBを超える画像：${bad.bigW.join('・')}（念のため軽くするのがおすすめ）` });
@@ -3719,7 +3756,7 @@
     x.fillText('メイン画像', rx, 34); x.drawImage(thcFull(200, 284, thc.main, o), rx, 42, 120, 170);
     x.fillText('プロフィール', rx + 140, 34);
     x.save(); x.beginPath(); x.arc(rx + 200, 102, 60, 0, Math.PI * 2); x.clip(); x.drawImage(thcFull(240, 240, thc.prof, o), rx + 140, 42, 120, 120); x.restore();
-    x.save(); x.beginPath(); x.arc(rx + 200, 232, 50, 0, Math.PI * 2); x.clip(); x.drawImage(thcFull(240, 240, thc.prof2 || thc.prof, o), rx + 150, 182, 100, 100); x.restore();
+    x.save(); x.beginPath(); x.arc(rx + 200, 232, 50, 0, Math.PI * 2); x.clip(); x.drawImage(thc.prof2 ? thcFull(240, 240, thc.prof2, o) : thcGroup(240, thc.prof, o), rx + 150, 182, 100, 100); x.restore();
     x.fillText('パスコード（OFF／ON）', rx, 314);
     x.fillStyle = '#0b0f14'; x.fillRect(rx - 6, 320, 360, 176);
     for (let k = 0; k < 4; k++) { const pr = ic.pass[k]; x.drawImage(thcPass(120, pr.off), rx + k * 88, 324, 80, 80); x.drawImage(thcPass(120, pr.on), rx + k * 88, 410, 80, 80); }
@@ -3736,7 +3773,7 @@
       const slots = {};
       for (const k of Object.keys(thc)) slots[k] = Array.isArray(thc[k]) ? thc[k].map(e => e ? e.blob : null) : (thc[k] ? thc[k].blob : null);
       const set = {}; ['thcBg', 'thcGlow', 'thcCut', 'thcPCut', 'thcTol', 'thcAuto', 'thcDim', 'thcGlowAmt', 'thcCols', 'thcRows', 'thcInset', 'thcSheetTo', 'thcMbPos', 'thcMSize'].forEach(id => set[id] = $(id).value);
-      set.thcIos26 = $('thcIos26').checked;
+      set.thcIos26 = $('thcIos26').checked; set.thcSeam = $('thcSeam').checked;
       try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put({ mode: thMode, slots, set }, 'theme'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) { /* 保存できない環境 */ }
     }, 800);
   }
@@ -3744,7 +3781,7 @@
     let v = null;
     try { const db = await idb(); v = await new Promise((res, rej) => { const tx = db.transaction(STORE, 'readonly'); const r = tx.objectStore(STORE).get('theme'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { return; }
     if (!v) return;
-    if (v.set) for (const [id, val] of Object.entries(v.set)) { const el = $(id); if (!el) continue; if (id === 'thcIos26') el.checked = val; else el.value = val; }
+    if (v.set) for (const [id, val] of Object.entries(v.set)) { const el = $(id); if (!el) continue; if (id === 'thcIos26' || id === 'thcSeam') el.checked = val; else el.value = val; }
     for (const [k, val] of Object.entries(v.slots || {})) {
       if (!(k in thc)) continue;
       if (Array.isArray(val)) { for (let i = 0; i < val.length && i < thc[k].length; i++) if (val[i]) await thcPut(`${k}:${i}`, val[i]); }
@@ -3755,7 +3792,7 @@
   }
   function thcAfter() { thcRenderSlots(); thcPreviewSoon(); thcSave(); $('thcCheck').innerHTML = ''; }
   function thcSyncLabels() { $('thcInsetV').textContent = $('thcInset').value + '%'; $('thcTolV').textContent = $('thcTol').value; $('thcDimV').textContent = $('thcDim').value; $('thcGlowAmtV').textContent = $('thcGlowAmt').value; $('thcMSizeV').textContent = $('thcMSize').value + '%'; const mp = Number($('thcMbPos').value); $('thcMbPosV').textContent = mp === 50 ? '真ん中' : mp + (mp < 50 ? '（上より）' : '（下より）'); }
-  ['thcBg', 'thcGlow', 'thcCut', 'thcPCut', 'thcTol', 'thcAuto', 'thcDim', 'thcGlowAmt', 'thcIos26', 'thcMbPos', 'thcMSize'].forEach(id => $(id).addEventListener('input', () => { thcSyncLabels(); if (id === 'thcAuto') thcRenderSlots(); thcPreviewSoon(); thcSave(); }));
+  ['thcBg', 'thcGlow', 'thcCut', 'thcPCut', 'thcTol', 'thcAuto', 'thcDim', 'thcGlowAmt', 'thcIos26', 'thcMbPos', 'thcMSize', 'thcSeam'].forEach(id => $(id).addEventListener('input', () => { thcSyncLabels(); if (id === 'thcAuto') thcRenderSlots(); thcPreviewSoon(); thcSave(); }));
   ['thcCols', 'thcRows', 'thcInset', 'thcSheetTo'].forEach(id => $(id).addEventListener('input', () => { thcSyncLabels(); thcDrawSheet(); thcRenderSlots(); thcSave(); }));
   ACT.thcClear = () => {
     if (!confirm('入れた画像を全部消しますか？')) return;
