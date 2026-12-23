@@ -391,6 +391,7 @@
 </style>
 </head>
 <body>
+<p class="pr-note" style="margin:0;padding:5px 12px;font-size:11px;line-height:1.5;text-align:center;color:#444;background:#eef1f4">このページには広告（PR）が含まれます</p>
 
 <header class="hd">
   <div class="wrap">
@@ -2403,7 +2404,14 @@
   function select(i) {
     cur = clamp(i, 0, N - 1);
     thumbEls.forEach((el, k) => el.classList.toggle('on', k === cur));
-    thumbEls[cur] && thumbEls[cur].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    { // 一覧の中だけを横に動かす（ページ全体はスクロールさせない）
+      const t = thumbEls[cur], box = t && t.parentElement;
+      if (box) {
+        const b = box.getBoundingClientRect(), r = t.getBoundingClientRect();
+        if (r.left < b.left) box.scrollBy({ left: r.left - b.left - 8, behavior: 'smooth' });
+        else if (r.right > b.right) box.scrollBy({ left: r.right - b.right + 8, behavior: 'smooth' });
+      }
+    }
     syncUI(); requestRender(); updateCheckUI();
     ensureFont(S().text).then(n => { if (n) { requestRender(); scheduleChecks(); } });
   }
