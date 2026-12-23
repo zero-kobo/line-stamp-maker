@@ -1244,6 +1244,7 @@
       <div class="related">
         <a href="shippai/">AIでスタンプを作るときの失敗12個と直し方<small>キャラの顔が変わる、しっぽが2本になる、などの直し方</small></a>
         <a href="shinsei/">申請の入力欄と文字数<small>タイトル・説明文・コピーライト・AIの使用の書き方</small></a>
+        <a href="kisekae-reject/">着せかえのリジェクト理由と直し方<small>プロフィール画像の複製、メニュー背景のくり返しの直し方</small></a>
         <a href="50sets/">50セット作って分かったこと<small>売れた1つ、やめた企画、数字のまとめ</small></a>
       </div>
     </section>
@@ -4347,6 +4348,7 @@
     } else { loadSample(); buildStrip(); select(0); }
     if (location.hash === '#emoji') await switchKind('emoji');
     if (location.hash === '#anime') setAnMode(true);
+    if (location.hash === '#theme') { const b = document.querySelector('[data-gotheme]'); if (b) b.click(); }
     if (document.fonts) {
       await Promise.race([Promise.all(FONTS.map(f => document.fonts.load(`${f.w} 40px ${f.f}`, 'あいう！ABC'))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
     }
